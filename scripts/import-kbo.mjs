@@ -92,14 +92,18 @@ const nace = (code) => code.replace(/\./g, "");
 /* ── Email lookup for Google Maps businesses (table kbo_contacts) ── */
 // Must give the same key as kboNameKey() in lib/daily-outreach.ts
 const LEGAL_FORMS = /\b(srl|sprl|sa|sc|scs|snc|scrl|asbl|bv|nv|vzw|bvba|comm\.?\s?v)\b\.?/gi;
+// ASBL / VZW and other non-profit legal forms: never emailed automatically, Oliver contacts them himself
+const NONPROFIT_FORMS = new Set(["017", "018", "028", "029", "117", "125", "325"]);
 const nameKey = (name) =>
   name.replace(LEGAL_FORMS, "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 async function importContactLookup() {
   const inArea = (zip) => Number(zip) >= 1000 && Number(zip) <= 1499;
   const companies = new Set(); // active legal persons
+  const nonprofits = new Set();
   await eachRow("enterprise.csv", (r) => {
     if (r.Status === "AC" && r.TypeOfEnterprise === "2") companies.add(r.EnterpriseNumber);
+    if (r.Status === "AC" && NONPROFIT_FORMS.has(r.JuridicalForm)) nonprofits.add(r.EnterpriseNumber);
   });
   const estOwner = new Map();
   await eachRow("establishment.csv", (r) => {
@@ -128,7 +132,7 @@ async function importContactLookup() {
     for (const postcode of postcodes) {
       const id = `${postcode}|${key}`;
       const prev = lookup.get(id);
-      if (prev === undefined) lookup.set(id, { postcode, name_key: key, email: emailOf.get(company), kbo_number: company });
+      if (prev === undefined) lookup.set(id, { postcode, name_key: key, email: emailOf.get(company), kbo_number: company, nonprofit: nonprofits.has(company) });
       else if (prev && prev.kbo_number !== company) lookup.set(id, null); // ambiguous name: never guess
     }
   });
@@ -152,11 +156,12 @@ if (contactsOnly) {
 
 /* ── 1. Active enterprises started recently ── */
 const sinceIso = new Date(Date.now() - sinceDays * 86400000).toISOString().slice(0, 10);
-const enterprises = new Map(); // number → { start, person }
+const enterprises = new Map(); // number → { start, person, nonprofit }
 await eachRow("enterprise.csv", (r) => {
   const start = parseDate(r.StartDate);
   // TypeOfEnterprise 1 = natural person (sole trader), 2 = legal person (company)
-  if (r.Status === "AC" && start && start >= sinceIso) enterprises.set(r.EnterpriseNumber, { start, person: r.TypeOfEnterprise === "1" });
+  if (r.Status === "AC" && start && start >= sinceIso) 
+    enterprises.set(r.EnterpriseNumber, { start, person: r.TypeOfEnterprise === "1", nonprofit: NONPROFIT_FORMS.has(r.JuridicalForm) });
 });
 console.log(`• ${enterprises.size} active enterprises started since ${sinceIso}`);
 
@@ -248,6 +253,7 @@ const rows = [...addressOf.keys()]
       website_url: c.web || null,
       source: personName ? "kbo_person" : "kbo",
       legal_person: !enterprises.get(ent).person, // false = natural person: never emailed automatically
+      nonprofit: enterprises.get(ent).nonprofit, // ASBL: never emailed automatically either
       kbo_number: ent,
       company_start_date: enterprises.get(ent).start,
       location_query: `KBO ${new Date().toISOString().slice(0, 10)}`,

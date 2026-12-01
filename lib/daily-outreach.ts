@@ -23,7 +23,7 @@ export interface DailyOutreachSettings {
 export const DEFAULT_DAILY_SETTINGS: DailyOutreachSettings = { enabled: false, hour: 8, kbo_count: 15, google_count: 5, review_before_send: true };
 
 export const CANDIDATE_FIELDS =
-  "id, name, rating, review_count, category, address, has_website, website_url, website_score, website_issues, email, source, company_start_date, legal_person";
+  "id, name, rating, review_count, category, address, has_website, website_url, website_score, website_issues, email, source, company_start_date, legal_person, nonprofit";
 
 export interface Candidate {
   id: string;
@@ -40,6 +40,7 @@ export interface Candidate {
   source: string | null;
   company_start_date: string | null;
   legal_person: boolean | null;
+  nonprofit: boolean;
 }
 
 /** French-speaking area only: Brussels (1000-1210) + Walloon Brabant (1300-1499). The email is in French. */
@@ -98,7 +99,9 @@ export async function isContactableGoogleRow(row: {
   has_website: boolean;
   website_url: string | null;
   website_score: number | null;
+  nonprofit?: boolean;
 }): Promise<boolean> {
+  if (isNonprofit(row)) return false;
   if (!row.email || row.rating == null || !isFrenchSpeakingArea(row.address)) return false;
   const profile = getWebsiteProfile({ hasWebsite: row.has_website, websiteUrl: row.website_url, websiteScore: row.website_score });
   if (profile === "ok") return false; // their site is fine: nothing to offer
@@ -179,12 +182,25 @@ export function kboNameKey(name: string): string {
  * Email of a business without a website, from the KBO data (active companies only, exact name + postcode).
  * Null when not found, or when the name is shared by several companies there.
  */
-export async function kboEmail(supabase: SupabaseClient, name: string, address: string | null): Promise<string | null> {
+export async function kboContact(
+  supabase: SupabaseClient,
+  name: string,
+  address: string | null
+): Promise<{ email: string; nonprofit: boolean } | null> {
   const postcode = address?.match(/\b(\d{4})\s+[^\d,]+(?:,\s*(?:Belgique|Belgium|België))?\s*$/i)?.[1];
   const key = kboNameKey(name);
   if (!postcode || key.length < 4) return null;
-  const { data } = await supabase.from("kbo_contacts").select("email").eq("postcode", postcode).eq("name_key", key).maybeSingle();
-  return data?.email ?? null;
+  const { data } = await supabase.from("kbo_contacts").select("email, nonprofit").eq("postcode", postcode).eq("name_key", key).maybeSingle();
+  return data ?? null;
+}
+
+/**
+ * ASBL / VZW (legal form from the KBO, or written in the name): never emailed automatically.
+ * Oliver contacts them himself from a list (decision 2026-12-01).
+ */
+const NONPROFIT_NAME = /\b(a\.?s\.?b\.?l|v\.?z\.?w|aisbl|ivzw)\b/i;
+export function isNonprofit(b: { name: string; nonprofit?: boolean | null }): boolean {
+  return !!b.nonprofit || NONPROFIT_NAME.test(b.name);
 }
 
 /** "Ryutherm SRL" → ryutherm.be, ryutherm.com */
@@ -285,6 +301,7 @@ export async function selectKboCandidates(
     .select(CANDIDATE_FIELDS)
     .eq("source", "kbo")
     .eq("legal_person", true)
+    .eq("nonprofit", false)
     .eq("do_not_contact", false)
     .eq("replied", false)
     .not("email", "is", null)
@@ -293,7 +310,7 @@ export async function selectKboCandidates(
     .limit(500);
   const { contacted, optedOut } = await excludedIds(supabase);
   const pool = ((data || []) as Candidate[])
-    .filter((b) => !contacted.has(b.id) && !optedOut.has(b.email!.trim().toLowerCase()) && !isExcludedSector(b.category))
+    .filter((b) => !contacted.has(b.id) && !optedOut.has(b.email!.trim().toLowerCase()) && !isExcludedSector(b.category) && !isNonprofit(b))
     .filter((b) => isBusinessAddress(b.email!, b.name) && isFrenchSpeakingArea(b.address) && isAreaMunicipality(b.address));
 
   // A KBO company that already has a website: never criticise it without evidence.
@@ -363,6 +380,7 @@ export async function selectGoogleCandidates(
     .from("businesses")
     .select(CANDIDATE_FIELDS)
     .eq("source", "google_maps")
+    .eq("nonprofit", false)
     .eq("do_not_contact", false)
     .eq("replied", false)
     .not("rating", "is", null)
@@ -371,7 +389,7 @@ export async function selectGoogleCandidates(
   const replyRate = await sectorReplyRates(supabase);
 
   const pool = ((data || []) as Candidate[])
-    .filter((b) => !contacted.has(b.id) && !optedOut.has((b.email || "").trim().toLowerCase()) && isFrenchSpeakingArea(b.address) && !isExcludedSector(b.category))
+    .filter((b) => !contacted.has(b.id) && !optedOut.has((b.email || "").trim().toLowerCase()) && isFrenchSpeakingArea(b.address) && !isExcludedSector(b.category) && !isNonprofit(b))
     .filter((b) => {
       const profile = getWebsiteProfile({ hasWebsite: b.has_website, websiteUrl: b.website_url, websiteScore: b.website_score });
       return profile !== "ok"; // no site, social/booking page only, or outdated site
