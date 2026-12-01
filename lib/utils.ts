@@ -39,9 +39,10 @@ export function randomDelay(min: number, max: number): Promise<void> {
 
 export function parseRating(ratingStr: string | null | undefined): number | null {
   if (!ratingStr) return null;
-  const match = ratingStr.match(/[\d.]+/);
+  // Google in French writes "4,3": a comma decimal must not be cut to 4
+  const match = ratingStr.match(/\d+(?:[.,]\d+)?/);
   if (match) {
-    const rating = parseFloat(match[0]);
+    const rating = parseFloat(match[0].replace(",", "."));
     return rating > 0 && rating <= 5 ? rating : null;
   }
   return null;

@@ -117,7 +117,7 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
     }
 
     // Fetch the page with timeout and manual redirect handling
-    const startTime = Date.now();
+    let startTime = Date.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     const MAX_REDIRECTS = 3;
@@ -168,12 +168,13 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
       if (normalizedUrl.startsWith("https://")) {
         const httpUrl = normalizedUrl.replace("https://", "http://");
         try {
+          // The failed HTTPS attempt doesn't count in the load time
+          startTime = Date.now();
           response = await fetchWithSafeRedirects(httpUrl, {
             headers: { "User-Agent": USER_AGENT },
             signal: AbortSignal.timeout(8000),
           });
-          checks.hasHttps = false;
-          issues.push("HTTPS ne fonctionne pas - repli sur HTTP");
+          // HTTPS is judged below on the page actually served: http://www.site.be often redirects to https://site.be
           normalizedUrl = httpUrl;
         } catch {
           return null;
@@ -268,8 +269,11 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
     const hasBootstrap = html.includes("bootstrap") || $('[class*="col-"]').length > 0;
     const hasTailwind = html.includes("tailwind") || $('[class*="sm:"], [class*="md:"], [class*="lg:"]').length > 0;
 
+    // The responsive CSS usually sits in external stylesheets we don't read: a device-width viewport is trusted
+    const deviceWidth = /width\s*=\s*device-width/i.test(viewportMeta || "");
     checks.hasMobileOptimization =
-      checks.hasViewport && (hasMobileMediaQueries || hasResponsiveImages || hasFlexOrGrid || hasBootstrap || hasTailwind);
+      checks.hasViewport &&
+      (deviceWidth || hasMobileMediaQueries || hasResponsiveImages || hasFlexOrGrid || hasBootstrap || hasTailwind);
 
     if (!checks.hasMobileOptimization && checks.hasViewport) {
       issues.push("Optimisation mobile limitée");

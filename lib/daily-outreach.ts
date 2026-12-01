@@ -204,8 +204,13 @@ const normalize = (s: string) =>
  * - a free mailbox that carries the business' name (friteriechezloris@hotmail.com),
  *   not a manager's personal one (xavierdenonville@hotmail.com)
  */
+// Chains and public bodies (a hotel group's restaurant, a city school): not a small business to offer a site to
+const NOT_SMALL_BUSINESS_DOMAIN =
+  /(^|\.)(marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|delhaize|carrefour|colruyt|aldi|lidl|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
+
 export function isBusinessAddress(email: string, businessName: string): boolean {
   const [local = "", domain = ""] = email.toLowerCase().split("@");
+  if (NOT_SMALL_BUSINESS_DOMAIN.test(domain)) return false;
   if (!FREE_MAILBOX.test(domain)) return true;
   const localNorm = normalize(local);
   const tokens = businessName
