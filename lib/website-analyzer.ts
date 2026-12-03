@@ -25,6 +25,7 @@ export interface WebsiteAnalysis {
   issues: string[];
   emails: string[]; // contact addresses found on the homepage or contact page
   placeholder: boolean; // parked domain, hosting default page or "coming soon": no real site yet
+  underConstruction: boolean; // a real "en construction / coming soon" page: a site is being built by someone else
   unreadable: boolean; // almost empty page that may be a real site (JavaScript, moved elsewhere): in doubt
   dutchOnly: boolean; // <html lang="nl"> and no link to a French version
 }
@@ -201,6 +202,12 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
     const html = await response.text();
     const $ = cheerio.load(html);
     const visibleText = $("body").clone().find("script, style, noscript").remove().end().text().replace(/\s+/g, " ").trim();
+    // The page a host shows by itself once a domain is bought (it often says "en construction" too):
+    // domain bought, nobody building. Any other "coming soon" page: a project in progress elsewhere.
+    const hostDefault =
+      /\b(domain (?:is )?(?:for sale|parked)|parked (?:free|domain)|parkpage|this domain|ce domaine|domain name has been|nom de domaine|default (?:web )?page|welcome to nginx|it works!|easyhost|combell|hosted by one\.com|powered by one\.com|build your dream website|hostinger|ovhcloud|gandi|synology web station)|prochainement disponible\s+[\w.-]+\.[a-z]{2,}|^[\w.-]+\.[a-z]{2,} en construction\. veuillez revenir un peu plus tard|bienvenue sur [\w.-]+\.[a-z]{2,}\b.{0,80}actuellement en construction|besoin d'assistance ou d'informations|^index of \//i.test(
+        visibleText
+      );
     // The keywords only count on a short page: a real site may announce "Season 2027 coming soon"
     const announcedPlaceholder =
       visibleText.length < 1500 &&
@@ -220,6 +227,10 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
       });
     const unreadable = visibleText.length < 200 && !announcedPlaceholder && (elsewhere || $("script[src]").length > 0);
     const placeholder = announcedPlaceholder || (visibleText.length < 200 && !unreadable);
+    const underConstruction =
+      placeholder &&
+      !hostDefault &&
+      /coming soon|under construction|en construction|bientôt (?:disponible|en ligne)|site en cours de|binnenkort|nouveau site|new website|launching soon/i.test(visibleText);
     // Site in Dutch with no French version: we only write in French
     const dutchOnly =
       /^nl\b/i.test($("html").attr("lang") || "") &&
@@ -367,6 +378,7 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
       issues,
       emails,
       placeholder,
+      underConstruction,
       unreadable,
       dutchOnly,
     };

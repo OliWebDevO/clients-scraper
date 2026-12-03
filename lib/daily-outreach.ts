@@ -125,9 +125,10 @@ const SITE_PROBES_PER_RUN = 60; // KBO companies without a known site: look for 
  */
 async function freshAnalysis(supabase: SupabaseClient, b: Candidate): Promise<boolean> {
   const analysis = await analyzeWebsite(b.website_url!);
-  if (!analysis || analysis.dutchOnly || analysis.unreadable) return false;
+  // A real "en construction" page: someone else is building their site, nothing to offer
+  if (!analysis || analysis.dutchOnly || analysis.unreadable || analysis.underConstruction) return false;
   if (analysis.placeholder) {
-    // Hosting default / "en construction" page: no real site, never critique it
+    // Parked domain / host's default page: no real site, never critique it
     b.website_url = null;
     b.has_website = false;
     await supabase.from("businesses").update({ website_url: null, has_website: false, website_score: null, website_issues: null }).eq("id", b.id);
@@ -162,12 +163,15 @@ export async function canReceiveMail(email: string): Promise<boolean> {
  * What a domain serves: "none" = no web address at all, "placeholder" = parked / coming soon,
  * "site" = a real site, "unknown" = resolves but can't be read today (treated as a possible site).
  */
-export async function probeDomain(domain: string): Promise<{ state: "site"; url: string } | { state: "none" | "placeholder" | "unknown" }> {
+export async function probeDomain(
+  domain: string
+): Promise<{ state: "site"; url: string } | { state: "none" | "placeholder" | "building" | "unknown" }> {
   if (!domain) return { state: "none" };
   const resolves = async (host: string) => lookup(host).then(() => true, () => false);
   if (!(await resolves(domain)) && !(await resolves(`www.${domain}`))) return { state: "none" };
   const site = (await analyzeWebsite(domain)) ?? (await analyzeWebsite(`www.${domain}`));
   if (!site || site.unreadable) return { state: "unknown" };
+  if (site.underConstruction) return { state: "building" }; // a site is being built by someone else
   return site.placeholder ? { state: "placeholder" } : { state: "site", url: site.url };
 }
 
@@ -329,7 +333,7 @@ export async function selectKboCandidates(
         // contact@company.be: look at what company.be serves
         probes++;
         const probe = await probeDomain(domain);
-        if (probe.state === "unknown") continue;
+        if (probe.state === "unknown" || probe.state === "building") continue;
         if (probe.state === "site") {
           b.website_url = probe.url;
           b.has_website = true;
@@ -341,7 +345,7 @@ export async function selectKboCandidates(
         for (const guess of guessedDomains(b.name)) {
           probes++;
           const { state } = await probeDomain(guess);
-          if (state === "site" || state === "unknown") {
+          if (state === "site" || state === "unknown" || state === "building") {
             maybeSite = true;
             break;
           }
