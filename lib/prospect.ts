@@ -229,6 +229,7 @@ export function cleanBusinessName(name: string, city?: string | null): string {
     .replace(EMOJI, "")
     .replace(/\s{2,}/g, " ")
     .split(" | ")[0]
+    .split(" : ")[0] // "Brico Mat Kelly B.M.K : Brico & matériaux de construction Bruxelles" → "Brico Mat Kelly B.M.K"
     .split(" / ")[0] // "Vereecke / Christophe Boulangerie Pâtisserie Bakkerij Banket" → "Vereecke"
     .replace(/[\s,]+\(?(srl|sprl|sa|sc|scrl|snc|scs|asbl|bv|bvba|nv|cv|vof|vzw|comm\.?\s?v)\.?\)?$/i, "")
     .replace(/^(srl|sprl|scrl|asbl|bvba|vzw)\.?\s+(?=\S)/i, "") // "Sprl Vendredi" → "Vendredi" (short forms like "SA" may be part of the name)
@@ -238,7 +239,9 @@ export function cleanBusinessName(name: string, city?: string | null): string {
     const tail = dash[2].toLowerCase();
     const isLocation =
       /bruxelles|brussel|brussels|belgique|belgium/.test(tail) || (!!city && tail.includes(city.toLowerCase()));
-    if (isLocation) cleaned = dash[1].trim();
+    // "Winhouse CHASSIS - PORTES - VOLETS": a list of products after the name
+    const isProductList = /\s[-–—]\s/.test(dash[2]);
+    if (isLocation || isProductList) cleaned = dash[1].trim();
   }
   return cleaned;
 }

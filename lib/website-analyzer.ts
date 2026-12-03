@@ -64,6 +64,8 @@ function extractEmails($: cheerio.CheerioAPI, html: string): string[] {
   for (const match of $("body").text().match(EMAIL_REGEX) || []) found.add(match);
   for (const match of html.match(EMAIL_REGEX) || []) found.add(match);
   return [...found]
+    // "Tél. 02.245.42.55evere@idealcenter.be": a phone number glued to the address by the page text
+    .map((e) => e.replace(/^[\d.\/+\s-]{8,}(?=[a-z])/i, ""))
     .map((e) => fixGluedTld(e.toLowerCase().replace(/[.,;:]+$/, "")))
     .filter((e): e is string => !!e)
     .filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e) && !IGNORED_EMAIL.test(e))

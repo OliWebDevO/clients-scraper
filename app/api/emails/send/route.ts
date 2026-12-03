@@ -16,6 +16,7 @@ import {
 } from "@/lib/email-html-template";
 import { checkEmail, htmlToText, OPT_OUT_TEXT } from "@/lib/email-checks";
 import { plainEmailToHtml } from "@/lib/outreach";
+import { SENDER } from "@/lib/prospect";
 import { alreadyEmailed } from "@/lib/outreach-queue";
 
 const BUSINESS_EMAIL_FIELDS =
@@ -179,6 +180,7 @@ export async function POST(request: NextRequest) {
       subject,
       html,
       text,
+      headers: { "List-Unsubscribe": `<mailto:${SENDER.email}?subject=stop>` },
     });
 
     // Remember the address on the business (used for opt-outs and to pre-fill next time)

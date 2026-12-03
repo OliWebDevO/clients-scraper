@@ -222,7 +222,7 @@ const normalize = (s: string) =>
  */
 // Chains and public bodies (a hotel group's restaurant, a city school): not a small business to offer a site to
 const NOT_SMALL_BUSINESS_DOMAIN =
-  /(^|\.)(marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|delhaize|carrefour|colruyt|aldi|lidl|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
+  /(^|\.)(marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|midas|norauto|speedy|carglass|delhaize|carrefour|colruyt|aldi|lidl|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
 
 export function isBusinessAddress(email: string, businessName: string): boolean {
   const [local = "", domain = ""] = email.toLowerCase().split("@");

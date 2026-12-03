@@ -7,6 +7,7 @@ import { checkEmail, OPT_OUT_TEXT, type EmailCheckResult } from "./email-checks"
 import { reviewOutreachEmail, correctOutreachEmail, type EmailReview } from "./ai-customize";
 import { sendEmail } from "./resend";
 import { plainEmailToHtml } from "./outreach";
+import { SENDER } from "./prospect";
 
 export type QueueStatus = "pending" | "approved" | "sent" | "rejected" | "failed";
 
@@ -280,6 +281,8 @@ export async function sendQueued(supabase: SupabaseClient, row: QueueRow): Promi
       subject: row.subject,
       html: plainEmailToHtml(row.body),
       text: `${row.body}\n\n—\n${OPT_OUT_TEXT}`, // same opt-out line as the HTML version
+      // Back since the first spam complaint (2026-12-01): a one-click unsubscribe beats a "junk" click
+      headers: { "List-Unsubscribe": `<mailto:${SENDER.email}?subject=stop>` },
     });
     const now = new Date().toISOString();
     await supabase.from("sent_emails").insert({
