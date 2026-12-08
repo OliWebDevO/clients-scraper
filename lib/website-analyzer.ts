@@ -87,8 +87,8 @@ const DEPRECATED_TAGS = [
   "tt",
 ];
 
-const USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+// An honest checker name: hosts' bot filters answer 403 to an outdated "Chrome/120" (the site then looked unreachable)
+const USER_AGENT = "Mozilla/5.0 (compatible; SiteCheck/1.0)";
 
 export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | null> {
   const issues: string[] = [];
@@ -194,7 +194,16 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
     }
 
     // HTTPS: judged on the page actually served (http://site.be usually redirects to https://)
-    checks.hasHttps = (response.url || normalizedUrl).startsWith("https://");
+    const servedUrl = response.url || normalizedUrl;
+    checks.hasHttps = servedUrl.startsWith("https://");
+    if (!checks.hasHttps) {
+      // Served over http (old link, no forced redirect) but HTTPS may well work: never claim it's missing
+      const secureUrl = servedUrl.replace(/^http:/, "https:");
+      checks.hasHttps = await fetchWithSafeRedirects(secureUrl, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: AbortSignal.timeout(8000),
+      }).then((res) => res.ok, () => false);
+    }
     if (!checks.hasHttps && !issues.some((i) => /https/i.test(i))) {
       issues.push("Pas de HTTPS - site non sécurisé");
     }

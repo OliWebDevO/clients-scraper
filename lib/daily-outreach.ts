@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPlatform, getWebsiteProfile, GOOD_WEBSITE_SCORE } from "./prospect";
 import { analyzeWebsite, pickEmail } from "./website-analyzer";
 import { queuedBusinessIds } from "./outreach-queue";
+import { resolvesToPublicIp } from "./job-description-scraper";
 
 export interface DailyOutreachSettings {
   enabled: boolean;
@@ -170,9 +171,26 @@ export async function probeDomain(
   const resolves = async (host: string) => lookup(host).then(() => true, () => false);
   if (!(await resolves(domain)) && !(await resolves(`www.${domain}`))) return { state: "none" };
   const site = (await analyzeWebsite(domain)) ?? (await analyzeWebsite(`www.${domain}`));
+  if (!site && (await abandonedDomain(domain))) return { state: "placeholder" };
   if (!site || site.unreadable) return { state: "unknown" };
   if (site.underConstruction) return { state: "building" }; // a site is being built by someone else
   return site.placeholder ? { state: "placeholder" } : { state: "site", url: site.url };
+}
+
+// Domain for sale (HugeDomains, Atom, Sedo…), Wix domain never connected, Squarespace site expired: nobody's site
+const DOMAIN_MARKET = /(^|\.)(hugedomains|atom|sedo|dan|afternic|godaddy|domainmarket|bodis|parkingcrew|undeveloped)\.com$/;
+const ABANDONED_PAGE = /ConnectYourDomain|Website Expired|domain (?:is )?for sale/i;
+
+async function abandonedDomain(domain: string): Promise<boolean> {
+  const url = `https://${domain}/`;
+  if (!(await resolvesToPublicIp(url))) return false;
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; SiteCheck/1.0)" }, signal: AbortSignal.timeout(8000) });
+    if (DOMAIN_MARKET.test(new URL(res.url).hostname)) return true;
+    return ABANDONED_PAGE.test((await res.text()).slice(0, 20000));
+  } catch {
+    return false;
+  }
 }
 
 const LEGAL_FORMS = /\b(srl|sprl|sa|sc|scs|snc|scrl|asbl|bv|nv|vzw|bvba|comm\.?\s?v)\b\.?/gi;
@@ -412,6 +430,8 @@ export async function selectGoogleCandidates(
     const realSite = !!b.website_url && !getPlatform(b.website_url);
     if (realSite && lookupEmails) {
       // Send time: re-analyse the site (the scrape may be months old) and fill a missing email
+      // Already analysed without finding an email: don't search it again every day (it used up the lookups)
+      if (!b.email && b.website_score != null) continue;
       if (!b.email && analysed >= EMAIL_LOOKUPS_PER_RUN) continue;
       if (analysed >= SITE_ANALYSES_PER_RUN) continue;
       analysed++;

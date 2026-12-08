@@ -21,6 +21,7 @@ import {
   type DailyOutreachSettings,
 } from "@/lib/daily-outreach";
 import { getResendClient } from "@/lib/resend";
+import { resolvesToPublicIp } from "@/lib/job-description-scraper";
 
 export const maxDuration = 300;
 
@@ -94,6 +95,8 @@ export async function GET(request: NextRequest) {
     // sent before those filters existed, or by hand
     if (!followUpAllowed(business, recipient)) continue;
     if (!(await canReceiveMail(recipient))) continue;
+    // The first email suggested "le passage en HTTPS" but the site serves HTTPS: never quote a wrong claim again
+    if (/passage en HTTPS/.test(first.body || "") && business.website_url && (await servesHttps(business.website_url))) continue;
     // The first email bounced or was reported as spam: never write to this address again
     if (first.resend_id) {
       const { data: delivery } = await getResendClient().emails.get(first.resend_id);
@@ -158,6 +161,15 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({ success: true, sent: results.filter((r) => r.status === "sent").length, results });
+}
+
+async function servesHttps(url: string): Promise<boolean> {
+  const secureUrl = `https://${new URL(url).hostname}/`;
+  if (!(await resolvesToPublicIp(secureUrl))) return false;
+  return fetch(secureUrl, { headers: { "User-Agent": "Mozilla/5.0 (compatible; SiteCheck/1.0)" }, signal: AbortSignal.timeout(8000) }).then(
+    (res) => res.ok && res.url.startsWith("https://"),
+    () => false
+  );
 }
 
 /** The first-contact rules, applied again before the follow-up */
