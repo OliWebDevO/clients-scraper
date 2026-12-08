@@ -41,27 +41,26 @@ function isAutoReply(mail: ParsedMail): boolean {
 }
 
 /** Business we emailed at this address (or, for a company domain, at another address of the same domain) */
-async function matchBusiness(supabase: SupabaseClient, from: string): Promise<string | null> {
-  const exact = from.replace(/[\\%_]/g, "\\$&");
-  const { data } = await supabase
-    .from("sent_emails")
-    .select("business_id")
-    .ilike("recipient_email", exact)
-    .not("business_id", "is", null)
-    .order("sent_at", { ascending: false })
-    .limit(1);
-  if (data?.[0]) return data[0].business_id as string;
+async function matchBusiness(supabase: SupabaseClient, from: string): Promise<{ businessId: string; recipient: string } | null> {
+  const found = async (pattern: string) => {
+    const { data } = await supabase
+      .from("sent_emails")
+      .select("business_id, recipient_email")
+      .ilike("recipient_email", pattern)
+      .not("business_id", "is", null)
+      .order("sent_at", { ascending: false })
+      .limit(1);
+    return data?.[0] ? { businessId: data[0].business_id as string, recipient: (data[0].recipient_email as string).trim().toLowerCase() } : null;
+  };
+  const escape = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+  const exact = await found(escape(from));
+  if (exact) return exact;
 
-  const domain = from.split("@")[1] ?? "";
-  if (!domain || FREE_MAILBOX.test(domain)) return null;
-  const { data: sameDomain } = await supabase
-    .from("sent_emails")
-    .select("business_id")
-    .ilike("recipient_email", `%@${domain.replace(/[\\%_]/g, "\\$&")}`)
-    .not("business_id", "is", null)
-    .order("sent_at", { ascending: false })
-    .limit(1);
-  return (sameDomain?.[0]?.business_id as string | undefined) ?? null;
+  const [local = "", domain = ""] = from.split("@");
+  if (!domain) return null;
+  if (!FREE_MAILBOX.test(domain)) return found(`%@${escape(domain)}`);
+  // mchomeconstruct@gmail.com answering for info@mchomeconstruct.be (info@ forwarded to a Gmail)
+  return local.length >= 5 ? found(`%@${escape(local)}.%`) : null;
 }
 
 /**
@@ -114,16 +113,20 @@ export async function syncReplies(supabase: SupabaseClient): Promise<{ checked: 
         const from = mail.from?.value[0]?.address?.trim().toLowerCase();
         if (!from || from === SENDER.email) continue;
 
-        const businessId = await matchBusiness(supabase, from);
-        if (!businessId) continue; // not a prospect: the rest of the inbox is none of the app's business
-
         const unsubscribe = UNSUBSCRIBE.test(mail.subject ?? "") || UNSUBSCRIBE.test(replyText(mail.text || ""));
+        // "stop info@x.be" (List-Unsubscribe subject): the address we emailed, whatever mailbox clicked
+        const named = unsubscribe ? mail.subject?.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0]?.toLowerCase() : undefined;
+        const match = (named && (await matchBusiness(supabase, named))) || (await matchBusiness(supabase, from));
         if (unsubscribe) {
-          await supabase
-            .from("email_optouts")
-            .upsert({ email: from, reason: `Désinscription par mail (${new Date().toISOString().slice(0, 10)})` }, { onConflict: "email" });
-          await supabase.from("businesses").update({ do_not_contact: true }).eq("id", businessId);
+          // Never lose a "stop", even one we can't tie to a business
+          const reason = `Désinscription par mail (${new Date().toISOString().slice(0, 10)})`;
+          const emails = [...new Set([from, named, match?.recipient].filter((e): e is string => !!e))];
+          await supabase.from("email_optouts").upsert(emails.map((email) => ({ email, reason })), { onConflict: "email" });
+          if (match) await supabase.from("businesses").update({ do_not_contact: true }).eq("id", match.businessId);
+          else console.warn(`Unsubscribe from ${from} matched no prospect: opted out anyway`);
         }
+        if (!match) continue; // not a prospect: the rest of the inbox is none of the app's business
+        const { businessId } = match;
         const autoReply = !unsubscribe && isAutoReply(mail);
         const { error } = await supabase.from("prospect_replies").upsert(
           {

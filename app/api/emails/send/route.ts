@@ -180,7 +180,8 @@ export async function POST(request: NextRequest) {
       subject,
       html,
       text,
-      headers: { "List-Unsubscribe": `<mailto:${SENDER.email}?subject=stop>` },
+      // The address in the subject: Gmail's "unsubscribe" may come from another mailbox (info@ forwarded to a Gmail)
+      headers: { "List-Unsubscribe": `<mailto:${SENDER.email}?subject=${encodeURIComponent(`stop ${recipient}`)}>` },
     });
 
     // Remember the address on the business (used for opt-outs and to pre-fill next time)

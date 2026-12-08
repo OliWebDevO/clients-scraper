@@ -282,7 +282,8 @@ export async function sendQueued(supabase: SupabaseClient, row: QueueRow): Promi
       html: plainEmailToHtml(row.body),
       text: `${row.body}\n\n—\n${OPT_OUT_TEXT}`, // same opt-out line as the HTML version
       // Back since the first spam complaint (2026-12-01): a one-click unsubscribe beats a "junk" click
-      headers: { "List-Unsubscribe": `<mailto:${SENDER.email}?subject=stop>` },
+      // The address in the subject: Gmail's "unsubscribe" may come from another mailbox (info@ forwarded to a Gmail)
+      headers: { "List-Unsubscribe": `<mailto:${SENDER.email}?subject=${encodeURIComponent(`stop ${recipient}`)}>` },
     });
     const now = new Date().toISOString();
     await supabase.from("sent_emails").insert({
