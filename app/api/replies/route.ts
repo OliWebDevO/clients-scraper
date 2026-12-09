@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase";
 import { sendEmail } from "@/lib/resend";
 import { escapeHtml } from "@/lib/outreach";
 import { isRateLimited, getClientIdentifier } from "@/lib/rate-limit";
+import { syncReplies } from "@/lib/replies";
 
 const FIELDS =
   "id, message_id, business_id, from_email, from_name, subject, body, received_at, auto_reply, status, answered_at, businesses(name, category, address, website_url)";
@@ -17,6 +18,15 @@ export async function GET() {
   ]);
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   return NextResponse.json({ success: true, data: data || [], sync: sync?.value ?? null });
+}
+
+/** "Lire la boîte maintenant": the same inbox read as the 7:00 one, on demand */
+export async function PUT(request: NextRequest) {
+  if (isRateLimited(getClientIdentifier(request), 5, 60_000)) {
+    return NextResponse.json({ success: false, error: "Trop de requêtes" }, { status: 429 });
+  }
+  const result = await syncReplies(createServerSupabaseClient());
+  return NextResponse.json({ success: !result.error, ...result }, { status: result.error ? 500 : 200 });
 }
 
 /**

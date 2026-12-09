@@ -38,6 +38,7 @@ export default function RepliesPage() {
   const [replies, setReplies] = useState<Reply[]>([]);
   const [sync, setSync] = useState<SyncState | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
@@ -58,6 +59,25 @@ export default function RepliesPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Reads the inbox now instead of waiting for tomorrow 7:00
+  const readInbox = async () => {
+    setReading(true);
+    try {
+      const res = await fetch("/api/replies", { method: "PUT" });
+      const result = await res.json();
+      if (!result.success) throw new Error(result.error);
+      toast({
+        title: result.saved ? `${result.saved} nouvelle${result.saved > 1 ? "s" : ""} réponse${result.saved > 1 ? "s" : ""}` : "Aucune nouvelle réponse",
+        description: `${result.checked} message${result.checked > 1 ? "s" : ""} lu${result.checked > 1 ? "s" : ""} dans la boîte`,
+      });
+      await load();
+    } catch (err) {
+      toast({ title: "Lecture impossible", description: err instanceof Error ? err.message : "Erreur inconnue", variant: "destructive" });
+    } finally {
+      setReading(false);
+    }
+  };
 
   const act = async (reply: Reply, action: "answer" | "refusal" | "handled" | "new") => {
     setBusy(reply.id);
@@ -92,13 +112,17 @@ export default function RepliesPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Réponses</h1>
           <p className="mt-1 text-muted-foreground">
-            Réponses des prospects, lues chaque matin à 7h dans la boîte {SENDER.email}, avant les envois. Une réponse arrête
+            Réponses des prospects, lues chaque matin à 7h dans la boîte {SENDER.email}, avant les envois, ou quand tu cliques sur « Lire la boîte maintenant ». Une réponse arrête
             les relances vers cette entreprise.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-          <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
-          Actualiser
+        <Button variant="outline" size="sm" onClick={readInbox} disabled={loading || reading}>
+          {reading ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />
+          )}
+          {reading ? "Lecture en cours…" : "Lire la boîte maintenant"}
         </Button>
       </div>
 
