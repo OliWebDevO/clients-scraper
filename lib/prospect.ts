@@ -271,6 +271,13 @@ export function withArticle(name: string, preposition?: "de"): string {
   return /^[aeiouéèêàâîôû]/i.test(name) ? `d'${name}` : `de ${name}`;
 }
 
+/** "à Namur", "au Roeulx", "aux Bons Villers" */
+const atCity = (city: string) => (/^le\s/i.test(city) ? `au ${city.slice(3)}` : /^les\s/i.test(city) ? `aux ${city.slice(4)}` : `à ${city}`);
+
+/** Too far from Brussels for a coffee: the rest of Wallonia (postcodes 4000-7999) */
+const isFarFromBrussels = (address: string | null | undefined) =>
+  /\b[4-7]\d{3}\s+[^\d,]+(?:,\s*(?:Belgique|Belgium|België))?\s*$/i.test(address ?? "");
+
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Started within the last `months` months ("lancement" only rings true for the first 6) */
@@ -327,16 +334,16 @@ export function generateFirstContactEmail(data: ProspectData): { subject: string
   const launchedThisYear = fromKbo && !justLaunched && isRecentlyStarted(data.companyStartDate, 12);
   if (fromKbo) {
     hook = justLaunched
-      ? `Félicitations pour le lancement ${isPerson ? "de votre activité" : withArticle(name, "de")}${city ? ` à ${city}` : ""} !`
+      ? `Félicitations pour le lancement ${isPerson ? "de votre activité" : withArticle(name, "de")}${city ? ` ${atCity(city)}` : ""} !`
       : launchedThisYear
-        ? `${isPerson ? "Votre activité" : capitalize(withArticle(name))} a vu le jour${city ? ` à ${city}` : ""} en ${new Date(data.companyStartDate!).toLocaleDateString("fr-BE", { month: "long", timeZone: "Europe/Brussels" })} dernier.`
-        : `J'ai découvert ${isPerson ? "votre activité" : withArticle(name)}${city ? ` à ${city}` : ""} dans le registre des entreprises.`;
+        ? `${isPerson ? "Votre activité" : capitalize(withArticle(name))} a vu le jour${city ? ` ${atCity(city)}` : ""} en ${new Date(data.companyStartDate!).toLocaleDateString("fr-BE", { month: "long", timeZone: "Europe/Brussels" })} dernier.`
+        : `J'ai découvert ${isPerson ? "votre activité" : withArticle(name)}${city ? ` ${atCity(city)}` : ""} dans le registre des entreprises.`;
   } else if (strongReputation) {
     hook = `Avec ${data.reviewCount} avis à ${stars}/5 sur Google, ${name} jouit déjà d'une très belle réputation.`;
   } else if (goodRating) {
-    hook = `Vos clients notent ${name} ${stars}/5 sur Google${city ? `, à ${city}` : ""}.`;
+    hook = `Vos clients notent ${name} ${stars}/5 sur Google${city ? `, ${atCity(city)}` : ""}.`;
   } else {
-    hook = `Petite question : quand un nouveau client entend parler de ${name}${city ? ` à ${city}` : ""}, que trouve-t-il en ligne ?`;
+    hook = `Petite question : quand un nouveau client entend parler de ${name}${city ? ` ${atCity(city)}` : ""}, que trouve-t-il en ligne ?`;
   }
 
   // 2. The opportunity, and 3. why it matters. Always positive: never criticise their business or site.
@@ -380,7 +387,7 @@ export function generateFirstContactEmail(data: ProspectData): { subject: string
     }
     default:
       if (fromKbo && !justLaunched) {
-        gap = `Après ces premiers mois, un site à votre nom vous rendrait visible sur Google auprès de ceux qui cherchent vos services, avec une présence professionnelle qui inspire confiance.`;
+        gap = `Après ces premiers mois, un site à votre nom vous rendrait visible sur Google auprès de ceux qui cherchent vos services, tout en vous offrant une présence professionnelle qui inspire confiance.`;
         cost = "";
         subject = isPerson ? "Un site pour votre activité ?" : `Et si ${withArticle(name)} avait son site ?`;
       } else if (fromKbo) {
@@ -404,7 +411,7 @@ export function generateFirstContactEmail(data: ProspectData): { subject: string
       ? `Je suis développeur web à Bruxelles : je peux ${ideas.length === 1 ? "m'en occuper" : ideas.length ? "mettre en place ces améliorations" : "les mettre en place"}, ou aller plus loin en modernisant votre site tout en gardant votre contenu, pour qu'il soit élégant, adapté au mobile et bien positionné sur Google. Une fois en ligne, votre site reste entièrement modulable : vous pourrez modifier vos textes, vos photos ou vos horaires en toute autonomie, sans connaissances techniques.`
       : `Je suis développeur web à Bruxelles et je crée des sites sur mesure pour les commerces et indépendants : élégants, adaptés au mobile et bien positionnés sur Google. Une fois en ligne, votre site reste entièrement modulable : vous pourrez modifier vos textes, vos photos ou vos horaires en toute autonomie, sans connaissances techniques.`;
   // An honest, low-pressure ask: no promise of a ready-made mock-up
-  const cta = `Si l'idée vous parle, je serais ravi d'en discuter avec vous lors d'un court appel ou autour d'un café, sans engagement.`;
+  const cta = `Si l'idée vous parle, je serais ravi d'en discuter avec vous lors d'un court appel ou ${isFarFromBrussels(data.address) ? "en visio" : "autour d'un café"}, sans engagement.`;
 
   const body = [
     "Bonjour,",

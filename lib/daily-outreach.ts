@@ -44,10 +44,25 @@ export interface Candidate {
   nonprofit: boolean;
 }
 
-/** French-speaking area only: Brussels (1000-1210) + Walloon Brabant (1300-1499). The email is in French. */
+/** Supabase returns 1000 rows at most per request, whatever the limit: read page by page. The query must be ordered. */
+export async function fetchAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await page(from, from + 999);
+    if (error) throw new Error(error.message); // a partial "already contacted" list would email people twice
+    const batch = (data || []) as T[];
+    rows.push(...batch);
+    if (batch.length < 1000) return rows;
+  }
+}
+
+/** French-speaking area only: Brussels + Walloon Brabant (1000-1499) and the rest of Wallonia (4000-7999),
+ *  without the German-speaking municipalities (Eupen, Sankt Vith… 4700-4799). The email is in French. */
 export function isFrenchSpeakingArea(address: string | null): boolean {
   const postcode = Number(address?.match(/\b(\d{4})\s+[^\d,]+(?:,\s*(?:Belgique|Belgium|België))?\s*$/i)?.[1]);
-  return postcode >= 1000 && postcode <= 1499;
+  return (postcode >= 1000 && postcode <= 1499) || (postcode >= 4000 && postcode <= 7999 && !(postcode >= 4700 && postcode <= 4799));
 }
 
 // KBO addresses end with the municipality. Foreign seats have 4-digit postcodes too ("1370 Logatec", Slovenia).
@@ -109,12 +124,17 @@ export async function isContactableGoogleRow(row: {
   return isBusinessAddress(row.email, row.name) && (await canReceiveMail(row.email));
 }
 
-/** KBO company seated in a Brussels or Walloon Brabant municipality (not merely a 1000-1499 postcode abroad) */
+/**
+ * KBO company really seated in Belgium, not merely a 1000-1499 postcode abroad.
+ * The rest of Wallonia was only imported after the import script started to drop foreign seats: nothing to check there.
+ */
 export function isAreaMunicipality(address: string | null): boolean {
+  if (/\b[4-7]\d{3}\s+[^\d,]+$/.test(address ?? "")) return true;
   const municipality = address?.match(/\b\d{4}\s+([^\d,]+?)\s*$/)?.[1];
   return !!municipality && AREA_MUNICIPALITIES.has(municipality.toLowerCase().replace("étienne", "etienne"));
 }
 
+const POSSIBLE_SITE = "Site possible :"; // website_issues note: a site answers at the company's name
 const KBO_MAX_AGE_DAYS = 365; // "félicitations pour le lancement" stays true for a year
 const EMAIL_LOOKUPS_PER_RUN = 15;
 const SITE_ANALYSES_PER_RUN = 40; // fresh analysis of each candidate's site at send time
@@ -244,7 +264,7 @@ const normalize = (s: string) =>
  */
 // Chains and public bodies (a hotel group's restaurant, a city school): not a small business to offer a site to
 const NOT_SMALL_BUSINESS_DOMAIN =
-  /(^|\.)(marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|midas|norauto|speedy|carglass|delhaize|carrefour|colruyt|aldi|lidl|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
+  /(^|\.)(eif+age|marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|midas|norauto|speedy|carglass|delhaize|carrefour|colruyt|aldi|lidl|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
 
 export function isBusinessAddress(email: string, businessName: string): boolean {
   const [local = "", domain = ""] = email.toLowerCase().split("@");
@@ -266,17 +286,19 @@ export function brusselsDate(date = new Date()): { day: string; hour: number } {
 
 /** Never contacted (nor already waiting in the review queue), not opted out */
 async function excludedIds(supabase: SupabaseClient): Promise<{ contacted: Set<string>; optedOut: Set<string> }> {
-  const [{ data: sent }, { data: optOuts }, queued] = await Promise.all([
-    supabase.from("sent_emails").select("business_id, recipient_email").limit(10000),
-    supabase.from("email_optouts").select("email").limit(10000),
+  const [sent, optOuts, queued] = await Promise.all([
+    fetchAll<{ business_id: string | null; recipient_email: string }>((from, to) =>
+      supabase.from("sent_emails").select("business_id, recipient_email").order("id").range(from, to)
+    ),
+    fetchAll<{ email: string }>((from, to) => supabase.from("email_optouts").select("email").order("email").range(from, to)),
     queuedBusinessIds(supabase),
   ]);
   return {
-    contacted: new Set([...(sent || []).map((s) => s.business_id as string).filter(Boolean), ...queued]),
+    contacted: new Set([...sent.map((s) => s.business_id as string).filter(Boolean), ...queued]),
     // Opted out, or already emailed once (maybe under another business row from an earlier scrape)
     optedOut: new Set([
-      ...(optOuts || []).map((o) => o.email as string),
-      ...(sent || []).map((s) => (s.recipient_email as string).trim().toLowerCase()),
+      ...optOuts.map((o) => o.email),
+      ...sent.map((s) => s.recipient_email.trim().toLowerCase()),
     ]),
   };
 }
@@ -318,22 +340,29 @@ export async function selectKboCandidates(
   { analyzeSites = false } = {}
 ): Promise<Candidate[]> {
   const since = new Date(Date.now() - KBO_MAX_AGE_DAYS * 86400000).toISOString().slice(0, 10);
-  const { data } = await supabase
-    .from("businesses")
-    .select(CANDIDATE_FIELDS)
-    .eq("source", "kbo")
-    .eq("legal_person", true)
-    .eq("nonprofit", false)
-    .eq("do_not_contact", false)
-    .eq("replied", false)
-    .not("email", "is", null)
-    .gte("company_start_date", since)
-    .order("company_start_date", { ascending: false })
-    .limit(500);
+  const data = await fetchAll<Candidate>((from, to) =>
+    supabase
+      .from("businesses")
+      .select(CANDIDATE_FIELDS)
+      .eq("source", "kbo")
+      .eq("legal_person", true)
+      .eq("nonprofit", false)
+      .eq("do_not_contact", false)
+      .eq("replied", false)
+      .not("email", "is", null)
+      .gte("company_start_date", since)
+      // Oldest first: they leave the one-year window first, the recent ones can wait
+      .order("company_start_date", { ascending: true })
+      .order("id")
+      .range(from, to)
+  );
   const { contacted, optedOut } = await excludedIds(supabase);
-  const pool = ((data || []) as Candidate[])
+  const pool = data
     .filter((b) => !contacted.has(b.id) && !optedOut.has(b.email!.trim().toLowerCase()) && !isExcludedSector(b.category) && !isNonprofit(b))
-    .filter((b) => isBusinessAddress(b.email!, b.name) && isFrenchSpeakingArea(b.address) && isAreaMunicipality(b.address));
+    .filter((b) => isBusinessAddress(b.email!, b.name) && isFrenchSpeakingArea(b.address) && isAreaMunicipality(b.address))
+    // Already found to have a good site, or a possible one: checking them again every day would use up the day's checks
+    .filter((b) => !(b.website_url && !getPlatform(b.website_url) && b.website_score != null && b.website_score < GOOD_WEBSITE_SCORE))
+    .filter((b) => !b.website_issues?.[0]?.startsWith(POSSIBLE_SITE));
 
   // A KBO company that already has a website: never criticise it without evidence.
   // Analyse it first; a good site or an unreachable one is skipped.
@@ -365,6 +394,7 @@ export async function selectKboCandidates(
           const { state } = await probeDomain(guess);
           if (state === "site" || state === "unknown" || state === "building") {
             maybeSite = true;
+            if (state === "site") await supabase.from("businesses").update({ website_issues: [`${POSSIBLE_SITE} ${guess}`] }).eq("id", b.id);
             break;
           }
         }
@@ -398,19 +428,22 @@ export async function selectGoogleCandidates(
   limit: number,
   { lookupEmails = false } = {}
 ): Promise<Candidate[]> {
-  const { data } = await supabase
-    .from("businesses")
-    .select(CANDIDATE_FIELDS)
-    .eq("source", "google_maps")
-    .eq("nonprofit", false)
-    .eq("do_not_contact", false)
-    .eq("replied", false)
-    .not("rating", "is", null)
-    .limit(2000);
+  const data = await fetchAll<Candidate>((from, to) =>
+    supabase
+      .from("businesses")
+      .select(CANDIDATE_FIELDS)
+      .eq("source", "google_maps")
+      .eq("nonprofit", false)
+      .eq("do_not_contact", false)
+      .eq("replied", false)
+      .not("rating", "is", null)
+      .order("id")
+      .range(from, to)
+  );
   const { contacted, optedOut } = await excludedIds(supabase);
   const replyRate = await sectorReplyRates(supabase);
 
-  const pool = ((data || []) as Candidate[])
+  const pool = data
     .filter((b) => !contacted.has(b.id) && !optedOut.has((b.email || "").trim().toLowerCase()) && isFrenchSpeakingArea(b.address) && !isExcludedSector(b.category) && !isNonprofit(b))
     .filter((b) => {
       const profile = getWebsiteProfile({ hasWebsite: b.has_website, websiteUrl: b.website_url, websiteScore: b.website_score });

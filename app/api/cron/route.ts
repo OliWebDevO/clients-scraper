@@ -4,7 +4,7 @@ import { getScraperForPlatform } from "@/lib/scrapers";
 import { scrapeGoogleMapsWithProgress, businessToRow } from "@/lib/scrapers/google-maps-stream";
 import type { ScrapeSchedule, JobPlatform } from "@/lib/types";
 import { verifyCronSecret } from "@/lib/cron-auth";
-import { googleRotationSearch, isContactableGoogleRow, kboContact } from "@/lib/daily-outreach";
+import { fetchAll, googleRotationSearch, isContactableGoogleRow, kboContact } from "@/lib/daily-outreach";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const maxDuration = 300;
@@ -214,8 +214,9 @@ const GOOGLE_MAX_MINUTES = 40;
  * Businesses already in the database are skipped, so their data (emails found later) is never overwritten.
  */
 async function runGoogleRotation(supabase: SupabaseClient, schedule: ScrapeSchedule): Promise<number> {
-  const { data: known } = await supabase.from("businesses").select("name, address").eq("source", "google_maps").limit(20000);
-  const existing = (known || []) as Array<{ name: string; address: string | null }>;
+  const existing = await fetchAll<{ name: string; address: string | null }>((from, to) =>
+    supabase.from("businesses").select("name, address").eq("source", "google_maps").order("id").range(from, to)
+  );
   const { data: daily } = await supabase.from("settings").select("value").eq("key", "daily_outreach").maybeSingle();
   const GOOGLE_CONTACTABLE_PER_DAY = Number((daily?.value as { google_count?: number } | undefined)?.google_count) || 3;
   const deadline = Date.now() + GOOGLE_MAX_MINUTES * 60000;
