@@ -66,7 +66,7 @@ export function generateFollowUpEmail(input: {
   const parts = [
     "Bonjour,",
     `Je me permets de revenir vers vous au sujet de mon message du ${sentOn}, ${topic}.`,
-    `Je sais que vos journées sont bien remplies : si le sujet vous intéresse, 10 minutes au téléphone suffisent pour voir ensemble ce qui vous serait vraiment utile. Sinon, un simple « non merci » me suffit et je ne vous relancerai plus.`,
+    `Je sais que vos journées sont bien remplies : si le sujet vous intéresse, 10 minutes au téléphone suffisent pour discuter ensemble de ce qui pourrait vraiment vous être utile. Sinon, un simple « non merci » me suffit et je ne vous relancerai plus.`,
     `Bien cordialement,\n${signature()}`,
   ];
   if (input.originalBody) {

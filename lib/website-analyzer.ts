@@ -398,14 +398,29 @@ export async function analyzeWebsite(url: string): Promise<WebsiteAnalysis | nul
 }
 
 /** Prefer an address on the website's own domain (info@salon.be over a webdesigner's gmail) */
+// Free mailboxes: a small business' own address (info.salon@gmail.com) is often one of these
+const FREE_MAILBOX_DOMAIN = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|aol|gmx|proton|protonmail|skynet|telenet|proximus|scarlet|voo|orange)\./i;
+
+/**
+ * The business' own address: on the site's domain (or the same name with another extension), else a free mailbox.
+ * Never another company's domain found on the site (the web agency's "sholby@sholby.net", a partner, a platform).
+ */
 export function pickEmail(emails: string[], websiteUrl: string): string | null {
   if (!emails.length) return null;
+  let host = "";
   try {
-    const host = new URL(websiteUrl).hostname.replace(/^www\./, "");
-    return emails.find((e) => e.endsWith(`@${host}`)) || emails[0];
+    host = new URL(websiteUrl).hostname.replace(/^www\./, "");
   } catch {
-    return emails[0];
+    // no usable site address: only a free mailbox can be trusted
   }
+  const domainOf = (e: string) => e.split("@")[1] ?? "";
+  const nameOf = (d: string) => d.split(".").slice(-2)[0];
+  return (
+    (host && emails.find((e) => domainOf(e) === host)) ||
+    (host && emails.find((e) => nameOf(domainOf(e)) === nameOf(host))) ||
+    emails.find((e) => FREE_MAILBOX_DOMAIN.test(domainOf(e))) ||
+    null
+  );
 }
 
 function calculateScore(checks: WebsiteAnalysis["checks"]): number {
