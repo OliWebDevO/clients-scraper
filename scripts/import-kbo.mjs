@@ -142,9 +142,14 @@ async function importContactLookup() {
   const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
   const { error: clearError } = await supabase.from("kbo_contacts").delete().neq("postcode", "");
   if (clearError) throw new Error(`kbo_contacts: ${clearError.message}`);
+  // A network hiccup on one batch used to leave the table half empty: retry each batch before giving up
   for (let i = 0; i < rows.length; i += 1000) {
-    const { error } = await supabase.from("kbo_contacts").insert(rows.slice(i, i + 1000));
-    if (error) throw new Error(`kbo_contacts: ${error.message}`);
+    for (let attempt = 1; ; attempt++) {
+      const { error } = await supabase.from("kbo_contacts").upsert(rows.slice(i, i + 1000), { ignoreDuplicates: true }); // a retried batch may already be stored
+      if (!error) break;
+      if (attempt === 5) throw new Error(`kbo_contacts (rows ${i}+, table incomplete: run --contacts-only again): ${error.message}`);
+      await new Promise((r) => setTimeout(r, attempt * 5000));
+    }
   }
   console.log(`✓ kbo_contacts refreshed`);
 }
