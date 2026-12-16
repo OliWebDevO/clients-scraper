@@ -102,7 +102,7 @@ const ISSUE_PHRASES: Array<{ match: RegExp; phrase: string }> = [
   { match: /https/i, phrase: "le passage en HTTPS, pour que tous les navigateurs l'affichent comme sécurisé" },
   { match: /chargement lent/i, phrase: "un affichage plus rapide, pour garder chaque visiteur jusqu'à la prise de contact" },
   { match: /copyright obsolète/i, phrase: "un contenu rafraîchi, qui reflète votre activité d'aujourd'hui" },
-  { match: /obsolète|tables pour la mise en page/i, phrase: "une base technique moderne, plus simple à faire évoluer" },
+  { match: /balise obsolète|tables pour la mise en page/i, phrase: "une base technique moderne, plus simple à faire évoluer" },
   { match: /meta tags|seo/i, phrase: "un meilleur référencement, pour ressortir davantage dans les recherches Google" },
 ];
 

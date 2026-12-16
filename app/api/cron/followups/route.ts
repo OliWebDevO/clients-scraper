@@ -163,13 +163,22 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ success: true, sent: results.filter((r) => r.status === "sent").length, results });
 }
 
+/**
+ * True when the site serves HTTPS, or when it can't be reached at all right now (then the follow-up waits for
+ * the next hour): a timeout must never let a wrong "passage en HTTPS" claim be quoted again (Phare du Kanaal, 15 Dec).
+ */
 async function servesHttps(url: string): Promise<boolean> {
-  const secureUrl = `https://${new URL(url).hostname}/`;
-  if (!(await resolvesToPublicIp(secureUrl))) return false;
-  return fetch(secureUrl, { headers: { "User-Agent": "Mozilla/5.0 (compatible; SiteCheck/1.0)" }, signal: AbortSignal.timeout(8000) }).then(
-    (res) => res.ok && res.url.startsWith("https://"),
-    () => false
-  );
+  const host = new URL(url).hostname;
+  if (!(await resolvesToPublicIp(`https://${host}/`))) return true;
+  const get = (target: string) =>
+    fetch(target, { headers: { "User-Agent": "Mozilla/5.0 (compatible; SiteCheck/1.0)" }, signal: AbortSignal.timeout(15000) }).then(
+      (res) => res,
+      () => null
+    );
+  const secure = await get(`https://${host}/`);
+  if (secure?.ok && secure.url.startsWith("https://")) return true;
+  // HTTPS failed: only a site that answers over plain http proves HTTPS is really missing
+  return !(await get(`http://${host}/`))?.ok;
 }
 
 /** The first-contact rules, applied again before the follow-up */
