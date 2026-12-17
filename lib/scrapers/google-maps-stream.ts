@@ -167,7 +167,8 @@ export async function scrapeGoogleMapsWithProgress(
             if (i >= currentLinks.length) break;
 
             const link = currentLinks[i];
-            await link.click();
+            // DOM click: puppeteer 26 refuses a mouse click when the result photo overlaps the link
+            await link.evaluate((el) => (el as HTMLElement).click());
             await delay(2500);
 
             // Extract business details
@@ -382,6 +383,20 @@ async function handleCookieConsent(page: Page): Promise<void> {
       } catch {
         continue;
       }
+    }
+
+    // Consent page variant whose buttons have no aria-label: match the visible text
+    const clicked = await page.evaluate(() => {
+      const btn = Array.from(document.querySelectorAll("button")).find((b) =>
+        /^(accept all|tout accepter|accepter tout|alles accepteren)$/i.test(b.textContent?.trim() || "")
+      );
+      btn?.click();
+      return Boolean(btn);
+    });
+    if (clicked) {
+      console.log("Clicked consent button (text match)");
+      await page.waitForNavigation({ waitUntil: "networkidle0", timeout: 30000 }).catch(() => {});
+      await delay(1500);
     }
   } catch {
     console.log("No consent dialog");

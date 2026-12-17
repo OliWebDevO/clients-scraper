@@ -6,7 +6,7 @@ const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/cron"];
 // Paths exempt from CSRF Origin check (called by external services)
 const CSRF_EXEMPT_PATHS = ["/api/cron"];
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // CSRF protection: for state-changing requests, verify Origin or Referer header

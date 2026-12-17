@@ -21,7 +21,7 @@
     "@radix-ui/react-toast": "^1.2.14",
     "@supabase/supabase-js": "^2.49.8",
     "@tailwindcss/postcss": "^4.1.18",
-    "adm-zip": "^0.5.16",
+    "adm-zip": "^0.6.1",
     "bcryptjs": "^3.0.3",
     "cheerio": "^1.0.0",
     "class-variance-authority": "^0.7.1",
@@ -35,8 +35,8 @@
     "next": "^16.5.2",
     "openai": "^6.18.0",
     "pdf-parse": "^1.1.1",
-    "puppeteer": "^24.37.2",
-    "puppeteer-core": "^24.37.2",
+    "puppeteer": "^26.2.0",
+    "puppeteer-core": "^26.2.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "resend": "^4.5.2",
@@ -52,9 +52,12 @@
     "@types/react-dom": "^19.2.3",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.28.0",
-    "eslint-config-next": "^15.3.3",
+    "eslint-config-next": "^16.5.2",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.6",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }
