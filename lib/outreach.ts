@@ -2,7 +2,7 @@
  * Shared pieces of outreach sending (send API + automatic follow-ups).
  */
 import { OPT_OUT_TEXT } from "./email-checks";
-import { cleanBusinessName, getCity, getPlatform, signature } from "./prospect";
+import { cleanBusinessName, getCity, getPlatform, signature, withArticle } from "./prospect";
 
 export interface FollowUpSettings {
   enabled: boolean;
@@ -61,7 +61,7 @@ export function generateFollowUpEmail(input: {
 
   // They already have a site: talk about it, never "a site for X" ("we already have one")
   const domain = getPlatform(input.websiteUrl) ? null : input.websiteUrl?.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/.*$/, "");
-  const topic = domain ? `concernant votre site ${domain}` : `concernant un site pour ${name}`;
+  const topic = domain ? `concernant votre site ${domain}` : `concernant un site pour ${input.source === "kbo_person" ? name : withArticle(name)}`;
 
   const parts = [
     "Bonjour,",

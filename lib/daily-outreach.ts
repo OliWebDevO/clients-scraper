@@ -460,6 +460,20 @@ export async function selectGoogleCandidates(
   let analysed = 0;
   for (const b of pool) {
     if (picked.length >= limit) break;
+    if (lookupEmails && b.email && (!b.website_url || getPlatform(b.website_url))) {
+      // Facebook page only on Google, but info@company.be: company.be may well be a real site
+      const domain = b.email.split("@")[1]?.trim().toLowerCase() ?? "";
+      if (!FREE_MAILBOX.test(domain)) {
+        const probe = await probeDomain(domain);
+        if (probe.state === "unknown" || probe.state === "building") continue;
+        if (probe.state === "site") {
+          b.website_url = probe.url;
+          b.has_website = true;
+          b.website_score = null;
+          await supabase.from("businesses").update({ website_url: probe.url, has_website: true }).eq("id", b.id);
+        }
+      }
+    }
     const realSite = !!b.website_url && !getPlatform(b.website_url);
     if (realSite && lookupEmails) {
       // Send time: re-analyse the site (the scrape may be months old) and fill a missing email

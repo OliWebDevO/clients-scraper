@@ -258,6 +258,12 @@ const FEMININE_NOUNS = /^(friterie|boulangerie|boucherie|charcuterie|pâtisserie
 const MASCULINE_NOUNS = /^(salon|restaurant|café|cafe|cabinet|garage|institut|atelier|studio|bar|bistro|bistrot|snack|traiteur|centre|comptoir|espace|hôtel|hotel|club|cercle|magasin|bureau)\b/i;
 
 /** "Friterie X" → "la Friterie X"; with "de": "de la Friterie X", "du Salon X", "de l'Atelier X", "de NT Cooking" */
+/** "en mars dernier"; started in this same month last year → "il y a bientôt un an" ("en décembre dernier" in December reads as this month) */
+function startedWhen(date: string): string {
+  const month = (d: Date) => d.toLocaleDateString("fr-BE", { month: "long", timeZone: "Europe/Brussels" });
+  return month(new Date(date)) === month(new Date()) ? "il y a bientôt un an" : `en ${month(new Date(date))} dernier`;
+}
+
 export function withArticle(name: string, preposition?: "de"): string {
   const vowel = /^[aeiouyéèêàâîôûh]/i.test(name);
   let article = "";
@@ -338,7 +344,7 @@ export function generateFirstContactEmail(data: ProspectData): { subject: string
     hook = justLaunched
       ? `Félicitations pour le lancement ${isPerson ? "de votre activité" : withArticle(name, "de")}${city ? ` ${atCity(city)}` : ""} !`
       : launchedThisYear
-        ? `${isPerson ? "Votre activité" : capitalize(withArticle(name))} a vu le jour${city ? ` ${atCity(city)}` : ""} en ${new Date(data.companyStartDate!).toLocaleDateString("fr-BE", { month: "long", timeZone: "Europe/Brussels" })} dernier.`
+        ? `${isPerson ? "Votre activité" : capitalize(withArticle(name))} a vu le jour${city ? ` ${atCity(city)}` : ""} ${startedWhen(data.companyStartDate!)}.`
         : `J'ai découvert ${isPerson ? "votre activité" : withArticle(name)}${city ? ` ${atCity(city)}` : ""} dans le registre des entreprises.`;
   } else if (strongReputation) {
     hook = `Avec ${data.reviewCount} avis à ${stars}/5 sur Google, ${name} jouit déjà d'une très belle réputation.`;
