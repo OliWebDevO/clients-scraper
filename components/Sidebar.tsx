@@ -41,10 +41,12 @@ export function Sidebar({ collapsed, onToggleCollapse }: SidebarProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
 
-  // Close sidebar on route change (mobile)
-  useEffect(() => {
+  // Close sidebar on route change (mobile), adjusted during render
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
     setIsOpen(false);
-  }, [pathname]);
+  }
 
   // Close sidebar on resize to desktop
   useEffect(() => {

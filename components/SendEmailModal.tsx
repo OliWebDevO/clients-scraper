@@ -125,6 +125,7 @@ export function SendEmailModal({
 
   useEffect(() => {
     if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- form reset / defaults when the dialog opens or the template or business changes
       setSelectedTemplateId("");
       supabase
         .from("email_templates")
@@ -175,6 +176,7 @@ export function SendEmailModal({
     // Default to the short first-contact email: a light, personal first touch lands
     // in the inbox far more often than the designed HTML (keep that for the follow-up)
     if (templates.length > 0 && !selectedTemplateId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- form reset / defaults when the dialog opens or the template or business changes
       setSelectedTemplateId(FIRST_CONTACT_ID);
     }
   }, [templates, selectedTemplateId]);
@@ -183,6 +185,7 @@ export function SendEmailModal({
   useEffect(() => {
     if (isHtmlTemplate && business) {
       const defaults = generateDefaults(businessToEmailData(business));
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- form reset / defaults when the dialog opens or the template or business changes
       setHtmlHeroHeading(defaults.heroHeading);
       setHtmlHeroSubtitle(defaults.heroSubtitle);
       setHtmlPersonalMessage(defaults.personalMessage);
@@ -196,6 +199,7 @@ export function SendEmailModal({
         businessToEmailData(business),
         followUpVariant
       );
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- form reset / defaults when the dialog opens or the template or business changes
       setFollowUpSubtitle(defaults.heroSubtitle);
       setFollowUpBody(draftBody || defaults.bodyContent);
     }
@@ -206,6 +210,7 @@ export function SendEmailModal({
       if (selectedTemplateId === FIRST_CONTACT_ID) {
         if (business) {
           const generated = generateFirstContactEmail(businessToEmailData(business));
+          // eslint-disable-next-line react-hooks/set-state-in-effect -- form reset / defaults when the dialog opens or the template or business changes
           setSubject(generated.subject);
           setBody(generated.body);
         }

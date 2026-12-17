@@ -11,6 +11,7 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const saved = localStorage.getItem("sidebar-collapsed");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable once mounted (not during server render)
     if (saved === "true") setCollapsed(true);
   }, []);
 

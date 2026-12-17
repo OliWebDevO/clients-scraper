@@ -201,21 +201,26 @@ export default function ClientsPage() {
     }
   }, []);
 
-  // Reset page to 0 when any filter changes
-  useEffect(() => {
+  // Reset page to 0 when any filter changes (adjusted during render: no stale fetch of the old page)
+  const [prevQuery, setPrevQuery] = useState({ debouncedSearch, filters });
+  if (prevQuery.debouncedSearch !== debouncedSearch || prevQuery.filters !== filters) {
+    setPrevQuery({ debouncedSearch, filters });
     setPage(0);
-  }, [debouncedSearch, filters]);
+  }
 
   // Fetch businesses whenever page, debounced search, or filters change
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch: the request starts here, its result is stored when it answers
     fetchBusinesses(page);
   }, [page, fetchBusinesses]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch: the request starts here, its result is stored when it answers
     fetchCategories();
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch: the request starts here, its result is stored when it answers
     fetchDraftStatuses(businesses.map(b => b.id));
   }, [businesses, fetchDraftStatuses]);
 

@@ -160,17 +160,21 @@ export default function JobsPage() {
     }
   }, []);
 
-  // Reset page to 0 when any filter changes
-  useEffect(() => {
+  // Reset page to 0 when any filter changes (adjusted during render: no stale fetch of the old page)
+  const [prevQuery, setPrevQuery] = useState({ debouncedSearch, filters });
+  if (prevQuery.debouncedSearch !== debouncedSearch || prevQuery.filters !== filters) {
+    setPrevQuery({ debouncedSearch, filters });
     setPage(0);
-  }, [debouncedSearch, filters]);
+  }
 
   // Fetch jobs whenever page, debounced search, or filters change
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch: the request starts here, its result is stored when it answers
     fetchJobs(page);
   }, [page, fetchJobs]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch: the request starts here, its result is stored when it answers
     fetchDraftStatuses(jobs.map(j => j.id));
   }, [jobs, fetchDraftStatuses]);
 

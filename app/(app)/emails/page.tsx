@@ -201,6 +201,7 @@ export default function EmailsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- data fetch: the request starts here, its result is stored when it answers
     fetchData();
   }, []);
 
