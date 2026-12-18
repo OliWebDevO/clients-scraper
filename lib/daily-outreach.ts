@@ -247,8 +247,9 @@ export function isNonprofit(b: { name: string; nonprofit?: boolean | null }): bo
 
 /** "Ryutherm SRL" → ryutherm.be, ryutherm.com */
 export function guessedDomains(name: string): string[] {
-  const base = normalize(name.replace(LEGAL_FORMS, ""));
-  return base.length >= 4 ? [`${base}.be`, `${base}.com`] : [];
+  // "Gillet Eric & Fils" → gilletericfils.be and gilletericetfils.be
+  const bases = new Set([name, name.replace(/&/g, " et ")].map((n) => normalize(n.replace(LEGAL_FORMS, ""))));
+  return [...bases].filter((base) => base.length >= 4).flatMap((base) => [`${base}.be`, `${base}.com`]);
 }
 
 const FREE_MAILBOX = /^(gmail|googlemail|hotmail|outlook|live|msn|yahoo|icloud|me|aol|gmx|proton|protonmail|skynet|telenet|proximus|scarlet|voo|orange)\./i;
@@ -264,7 +265,7 @@ const normalize = (s: string) =>
  */
 // Chains and public bodies (a hotel group's restaurant, a city school): not a small business to offer a site to
 const NOT_SMALL_BUSINESS_DOMAIN =
-  /(^|\.)(eif+age|marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|midas|norauto|speedy|carglass|delhaize|carrefour|colruyt|aldi|lidl|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
+  /(^|\.)(eif+age|marriott|hilton|accor|ihg|hyatt|radisson|nh-hotels|mcdonalds|burgerking|quick|midas|norauto|speedy|carglass|delhaize|carrefour|colruyt|aldi|lidl|rexel|brucity|irisnet|fgov|cfwb|wallonie)\.[a-z]+$|\.(education|edu|gov|gouv)$/;
 
 export function isBusinessAddress(email: string, businessName: string): boolean {
   const [local = "", domain = ""] = email.toLowerCase().split("@");
@@ -449,6 +450,7 @@ export async function selectGoogleCandidates(
       const profile = getWebsiteProfile({ hasWebsite: b.has_website, websiteUrl: b.website_url, websiteScore: b.website_score });
       return profile !== "ok"; // no site, social/booking page only, or outdated site
     })
+    .filter((b) => !b.website_issues?.[0]?.startsWith(POSSIBLE_SITE))
     .sort(
       (a, b) =>
         replyRate(b.category) - replyRate(a.category) ||
@@ -461,18 +463,20 @@ export async function selectGoogleCandidates(
   for (const b of pool) {
     if (picked.length >= limit) break;
     if (lookupEmails && b.email && (!b.website_url || getPlatform(b.website_url))) {
-      // Facebook page only on Google, but info@company.be: company.be may well be a real site
+      // No site or only Facebook on Google, yet the business may well have one (S&S Construction, Gillet Eric & Fils):
+      // info@company.be → company.be; gmail → the obvious domains of its name. Anything that looks like a site → skip
+      // (never reuse it: info@leguerseli.be for "Le Bristol" is another bar's site)
       const domain = b.email.split("@")[1]?.trim().toLowerCase() ?? "";
-      if (!FREE_MAILBOX.test(domain)) {
-        const probe = await probeDomain(domain);
-        if (probe.state === "unknown" || probe.state === "building") continue;
-        if (probe.state === "site") {
-          b.website_url = probe.url;
-          b.has_website = true;
-          b.website_score = null;
-          await supabase.from("businesses").update({ website_url: probe.url, has_website: true }).eq("id", b.id);
+      let maybeSite = false;
+      for (const guess of FREE_MAILBOX.test(domain) ? guessedDomains(b.name) : [domain]) {
+        const { state } = await probeDomain(guess);
+        if (state === "site" || state === "unknown" || state === "building") {
+          maybeSite = true;
+          if (state === "site") await supabase.from("businesses").update({ website_issues: [`${POSSIBLE_SITE} ${guess}`] }).eq("id", b.id);
+          break;
         }
       }
+      if (maybeSite) continue;
     }
     const realSite = !!b.website_url && !getPlatform(b.website_url);
     if (realSite && lookupEmails) {
